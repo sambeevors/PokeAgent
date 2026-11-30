@@ -95,6 +95,7 @@ ${C_BLUE}PokéAgent${C_RESET} — a local dashboard for Claude Code and Codex ag
 
 This installer will:
   • Check/install Bun (via bun.sh official installer, if missing)
+  • Check/install Rust (via rustup.rs official installer, if missing)
   • Clone the repo into ${INSTALL_DIR}
   • Install dependencies (bun install)
   • Create a CLI shortcut in ~/.local/bin/pokeagent
@@ -137,6 +138,28 @@ if ! semver_ge "$BUN_VERSION" "$MIN_BUN"; then
   exit 2
 fi
 ok "Bun v$BUN_VERSION"
+
+# ------------------------------------------------------------------ Rust
+# The server is a Rust crate; cargo builds it the first time the app starts.
+if ! command -v cargo >/dev/null 2>&1 && [[ -x "$HOME/.cargo/bin/cargo" ]]; then
+  export PATH="$HOME/.cargo/bin:$PATH"
+fi
+if ! command -v cargo >/dev/null 2>&1; then
+  info "Rust not found."
+  if prompt_yn "Install Rust via https://rustup.rs? [Y/n]" "Y"; then
+    # Official Rust installer. Source: https://github.com/rust-lang/rustup
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+    export PATH="$HOME/.cargo/bin:$PATH"
+    if ! command -v cargo >/dev/null 2>&1; then
+      err "Rust installed but not in PATH for this shell. Restart your terminal and re-run this installer."
+      exit 2
+    fi
+  else
+    err "Rust is required. Install it manually from https://rustup.rs and re-run."
+    exit 2
+  fi
+fi
+ok "$(cargo --version 2>/dev/null || echo cargo)"
 
 # ------------------------------------------------------------------ clone
 if [[ -d "$INSTALL_DIR/.git" ]]; then

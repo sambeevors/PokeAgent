@@ -3,7 +3,6 @@
   "version": "0.0.3",
   "private": true,
   "workspaces": [
-    "server",
     "client",
     "desktop"
   ],
@@ -11,17 +10,15 @@
     "bun": ">=1.1.0"
   },
   "scripts": {
-    "dev:server": "cd server && bun run dev",
+    "dev:server": "cd server && cargo run",
     "dev:client": "cd client && bun run dev",
     "start": "concurrently -n server,client -c blue,green --kill-others-on-fail \"bun run dev:server\" \"bun run dev:client\"",
+    "test": "cargo test && cd client && bun test",
     "check:assets": "bun run scripts/check-assets.ts",
     "desktop": "cd desktop && bun run dev",
     "desktop:install": "cd desktop && bun run install-app"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"
-  },
-  "trustedDependencies": [
-    "electron"
-  ]
+  }
 }

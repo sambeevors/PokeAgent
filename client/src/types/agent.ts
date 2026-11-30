@@ -1,7 +1,7 @@
 export const HERO_CLASSES = ['warrior', 'archer', 'pawn'] as const;
 export type HeroClass = (typeof HERO_CLASSES)[number];
 
-// Kept in sync with server/src/types.ts — the state manager assigns round-robin
+// Kept in sync with server/src/types.rs — the state manager assigns round-robin
 // across the full palette. A hero's sprite comes from the trainer it is
 // (naming/hero-names.ts); the colour only tints its name, via
 // `HERO_LABEL_COLOR`, so neighbouring trainers stay easy to tell apart.
@@ -51,7 +51,7 @@ export type AgentActivity =
   | 'debugging'
   | 'reviewing';
 
-/** Milliseconds spent at each station (see progress/). Mirrors server/src/types.ts. */
+/** Milliseconds spent at each station (see progress/). Mirrors server/src/types.rs. */
 export type ActivityMs = Partial<Record<AgentActivity, number>>;
 
 /** What an agent has been doing since its last event, and since when. */

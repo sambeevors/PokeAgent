@@ -59,6 +59,8 @@ server/data/linear.json
 __pycache__/
 *.pyc
 
-# Desktop app build output
-desktop/build/
-desktop/release/
+# Rust build output (server, desktop app and its bundle)
+target/
+
+# Schemas tauri-build regenerates on every build
+desktop/gen/

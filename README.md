@@ -13,6 +13,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
   <a href="https://bun.sh"><img src="https://img.shields.io/badge/bun-%E2%89%A51.1-black.svg" alt="Bun ≥ 1.1" /></a>
+  <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/rust-%E2%89%A51.88-orange.svg" alt="Rust ≥ 1.88" /></a>
 </p>
 
 ---
@@ -56,7 +57,7 @@ This is a fork of [FulAppiOS/Agent-Quest](https://github.com/FulAppiOS/Agent-Que
 
 Every Claude session's token usage is already parsed out of the JSONL; this fork prices it. A per-session estimate appears in the Detail Panel and the Report tab, and a fleet-wide **Spend** total sits in the top bar.
 
-The pricing table lives in [`server/src/pricing/model-pricing.ts`](server/src/pricing/model-pricing.ts) and is keyed by model *family*, so new dated or Bedrock-style model ids resolve without edits. A few caveats the UI keeps visible:
+The pricing table lives in [`server/src/pricing.rs`](server/src/pricing.rs) and is keyed by model *family*, so new dated or Bedrock-style model ids resolve without edits. A few caveats the UI keeps visible:
 
 - It's **public list prices**, not your invoice. On a Pro/Max subscription it shows what the same usage *would* cost on the API.
 - Cache writes are priced at the 5-minute TTL rate (1.25×); 1-hour-TTL writes cost more, and the JSONL doesn't distinguish them.
@@ -85,7 +86,8 @@ Every trainer is a real one from the game's own trainer table, named the way the
 ## Requirements
 
 **Required**
-- [Bun](https://bun.sh) 1.1 or later — the runtime behind both the server and the scripts. If you don't have it: `curl -fsSL https://bun.sh/install | bash`
+- [Bun](https://bun.sh) 1.1 or later — builds and serves the client, and runs the scripts. If you don't have it: `curl -fsSL https://bun.sh/install | bash`
+- [Rust](https://www.rust-lang.org) 1.88 or later — the server is a Rust crate, which `bun start` builds with `cargo` the first time it runs (about a minute; instant after that). If you don't have it: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
 - An active Claude Code or Codex installation (one or more `~/.claude*` directories, and/or `~/.codex`, with session logs). Without either, the dashboard still starts, but the town stays empty and a banner tells you so.
 - See the [Platform matrix](#platform-matrix) below for OS support per provider.
 
@@ -97,7 +99,7 @@ Every trainer is a real one from the game's own trainer table, named the way the
 PokéAgent can be set up in **two equivalent ways** — pick the one that matches your platform:
 
 - **Manual install (classic)** — `git clone` + `bun install` + `bun start`. Three commands, full control, works everywhere (macOS, Linux, Windows via WSL2).
-- **One-line install (macOS only)** — a single `curl | bash` that installs Bun if missing, clones the repo, installs dependencies, creates a global `pokeagent` command, and launches the app.
+- **One-line install (macOS only)** — a single `curl | bash` that installs Bun and Rust if missing, clones the repo, installs dependencies, creates a global `pokeagent` command, and launches the app.
 
 They do the same work under the hood. Every daily command has an equivalent:
 
@@ -140,7 +142,7 @@ PokéAgent ships with its baked art (under `client/public/assets/pokemon/`), so 
 curl -fsSL https://raw.githubusercontent.com/sambeevors/PokeAgent/main/install.sh | bash
 ```
 
-The installer prints exactly what it's going to do and asks before touching anything. It checks/installs Bun, clones into `~/pokeagent` (override with `--dir <path>`), runs `bun install`, creates an `pokeagent` shortcut in `~/.local/bin/`, and offers to launch right away. When it finishes, your browser opens on <http://localhost:4445> and Cerulean City appears.
+The installer prints exactly what it's going to do and asks before touching anything. It checks/installs Bun and Rust, clones into `~/pokeagent` (override with `--dir <path>`), runs `bun install`, creates an `pokeagent` shortcut in `~/.local/bin/`, and offers to launch right away. When it finishes, your browser opens on <http://localhost:4445> and Cerulean City appears.
 
 From the next session onwards:
 
@@ -153,13 +155,13 @@ pokeagent update     # git pull + bun install (preserves local map edits)
 
 ```bash
 bun run desktop:install   # build "PokeAgent.app" (shown as PokéAgent), copy it to /Applications, launch it
-bun run desktop           # or: run the Electron shell from source, without installing
+bun run desktop           # or: run the app from source, without installing
 ```
 
-The app bundles its own server (a compiled Bun binary), so once installed it needs neither Bun nor this checkout. It turns on **Open at Login** the first time it runs; toggle it from the *PokéAgent* menu or System Settings → General → Login Items. Closing the window keeps the town running in the dock; *Quit* stops the server.
+The app is a [Tauri](https://tauri.app) shell written in Rust, with the server running inside it, so once installed it needs neither Bun, Rust nor this checkout. It turns on **Open at Login** the first time it runs; toggle it from the *PokéAgent* menu or System Settings → General → Login Items. Closing the window keeps the town running in the dock; *Quit* stops the server.
 
 - It uses the same port as `bun start` (4444), so only one of the two can run at a time.
-- Server output goes to `~/Library/Logs/PokéAgent/server.log` (*PokéAgent → Show Server Log*).
+- Server output goes to `~/Library/Logs/com.pokeagent.desktop/server.log` (*PokéAgent → Show Server Log*).
 - Re-run `bun run desktop:install` after pulling changes; the installed app doesn't update itself.
 
 ## Troubleshooting
@@ -168,6 +170,12 @@ The app bundles its own server (a compiled Bun binary), so once installed it nee
 
 ```bash
 curl -fsSL https://bun.sh/install | bash
+```
+
+**`cargo: command not found`** — install Rust, open a new terminal so `~/.cargo/bin` is on your `PATH`, then re-run the Quick start:
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
 **`Cannot find module …` on startup** — dependencies weren't installed. From the repo root:
@@ -216,7 +224,7 @@ npm start              # server + client concurrently   (or: bun start)
 npm run dev:server     # server only (:4444)            (or: bun run dev:server)
 npm run dev:client     # client only (:4445)            (or: bun run dev:client)
 npm run check:assets   # verify every bundled sprite is on disk (or: bun run check:assets)
-cd server && bun test  # run server tests
+cargo test             # run server tests
 cd client && bun test  # run client tests
 ```
 

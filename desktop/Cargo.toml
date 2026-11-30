@@ -1,0 +1,25 @@
+[package]
+name = "pokeagent-desktop"
+description = "PokéAgent as a macOS app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+# ASCII, like the bundle: Finder and the Dock show the display name (PokéAgent).
+name = "PokeAgent"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+log = { version = "0.4", features = ["std"] }
+pokeagent-server = { path = "../server" }
+tauri = { version = "2", features = ["devtools"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "sync"] }

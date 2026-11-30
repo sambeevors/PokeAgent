@@ -3,7 +3,7 @@ import type { ActivityMs, AgentActivity, AgentState, Segment } from '../types/ag
 /**
  * How station time turns into items and XP.
  *
- * The server owns the time itself (server/src/progress/station-time.ts): it
+ * The server owns the time itself (server/src/progress/station_time.rs): it
  * credits the gap between two events to what the agent was doing, capped,
  * from event timestamps alone. Between its pushes the client projects the
  * open segment with the same caps, so a count ticks over on screen when it

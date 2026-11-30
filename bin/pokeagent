@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # pokeagent — local dashboard for Claude Code and Codex agents
-# macOS-first; relies on bash 3.2+, git, bun >= 1.1.
+# macOS-first; relies on bash 3.2+, git, bun >= 1.1 and a Rust toolchain (cargo).
 set -euo pipefail
 
 # ------------------------------------------------------------------ self-locate
@@ -71,6 +71,18 @@ check_bun_runtime() {
   fi
 }
 
+# The server is a Rust crate, built by cargo the first time `bun start` runs it.
+check_rust_toolchain() {
+  # rustup installs into ~/.cargo/bin, which a fresh shell may not have on PATH yet.
+  if ! command -v cargo >/dev/null 2>&1 && [[ -x "$HOME/.cargo/bin/cargo" ]]; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+  fi
+  if ! command -v cargo >/dev/null 2>&1; then
+    err "Rust is not installed (the server is built with cargo). Install from https://rustup.rs"
+    exit 1
+  fi
+}
+
 check_ports() {
   command -v lsof >/dev/null 2>&1 || return 0
   # Only flag processes *listening* on the ports — client-side connections in
@@ -92,7 +104,7 @@ check_claude_dirs() {
 }
 
 ensure_deps() {
-  if [[ ! -d "$REPO_ROOT/server/node_modules" || ! -d "$REPO_ROOT/client/node_modules" ]]; then
+  if [[ ! -d "$REPO_ROOT/node_modules" || ! -d "$REPO_ROOT/client/node_modules" ]]; then
     info "Dependencies missing — running bun install ..."
     ( cd "$REPO_ROOT" && bun install --silent )
   fi
@@ -101,8 +113,10 @@ ensure_deps() {
 open_browser_later() {
   (
     local i
-    for i in $(seq 1 30); do
-      if curl --silent --fail --max-time 1 http://localhost:4445 >/dev/null 2>&1; then
+    # The first start compiles the server, so wait on it as well as the client.
+    for i in $(seq 1 600); do
+      if curl --silent --fail --max-time 1 http://localhost:4444/api/health >/dev/null 2>&1 \
+        && curl --silent --fail --max-time 1 http://localhost:4445 >/dev/null 2>&1; then
         open http://localhost:4445 2>/dev/null || true
         exit 0
       fi
@@ -157,6 +171,7 @@ cmd_version() {
 
 cmd_start() {
   check_bun_runtime
+  check_rust_toolchain
   check_ports
   check_claude_dirs
   ensure_deps
