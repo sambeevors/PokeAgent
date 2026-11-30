@@ -4,21 +4,15 @@
   "private": true,
   "version": "0.0.3",
   "description": "PokéAgent as a macOS app",
-  "main": "dist/main.js",
   "scripts": {
-    "build:main": "bun build src/main.ts --outfile dist/main.js --target node --format cjs --external electron",
     "build:client": "cd ../client && bun run build",
-    "build:server": "bun build ../server/src/index.ts --compile --outfile build/pokeagent-server",
-    "dev": "bun run build:main && bun run build:client && electron .",
-    "package": "bun run build:main && bun run build:client && bun run build:server && electron-builder --mac --dir",
+    "dev": "bun run build:client && cargo run -p pokeagent-desktop",
+    "package": "tauri build --bundles app",
     "install-app": "bun run package && bun run scripts/install-app.ts",
-    "typecheck": "tsc --noEmit"
+    "icons": "tauri icon build-resources/icon.png --output icons"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.4",
-    "@types/node": "^25.6.0",
-    "electron": "^45.0.0",
-    "electron-builder": "^26.18.0",
-    "typescript": "~5.7.0"
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/bun": "^1.4.4"
   }
 }

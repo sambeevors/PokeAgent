@@ -8,7 +8,7 @@ setup = "bun install"
 # running at once would collide, so only one may hold the ports at a time.
 run_mode = "nonconcurrent"
 
-# `bun start` runs the server and client under `concurrently`, keeping both
+# `bun start` runs the server (`cargo run`) and client under `concurrently`, keeping both
 # in one process group so stopping the run script stops both.
 [scripts.run.dev]
 command = "bun start"
@@ -16,7 +16,7 @@ default = true
 icon = "play"
 
 [scripts.run.test]
-command = "bun test"
+command = "bun run test"
 icon = "test-tube"
 
 # Verifies every bundled sprite referenced by the active theme exists on disk.

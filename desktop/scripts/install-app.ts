@@ -1,10 +1,11 @@
-import { cp, readdir, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { cp, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 /**
  * Copy the packaged app into /Applications, replacing any previous install.
  * A login item points at the app's path, so it has to live somewhere stable
- * rather than in this repo's `release/` folder, which every package rebuilds.
+ * rather than in this repo's `target/` folder, which every package rebuilds.
  */
 const APP = 'PokeAgent.app';
 // Earlier bundles, replaced rather than left beside this one: the app before
@@ -13,11 +14,9 @@ const LEGACY = [
   { app: 'Agent Quest.app', id: 'com.agentquest.desktop' },
   { app: 'PokéAgent.app', id: 'com.pokeagent.desktop' },
 ];
-const release = resolve(import.meta.dir, '..', 'release');
-
-const builds = (await readdir(release)).filter((d) => d.startsWith('mac'));
-const build = builds.find((d) => d === `mac-${process.arch}`) ?? builds[0];
-if (build === undefined) throw new Error(`No mac build in ${release} — run \`bun run package\` first.`);
+// Where `tauri build` leaves the bundle: the Cargo workspace's target directory.
+const bundle = resolve(import.meta.dir, '..', '..', 'target', 'release', 'bundle', 'macos', APP);
+if (!existsSync(bundle)) throw new Error(`No app at ${bundle} — run \`bun run package\` first.`);
 
 const dest = join('/Applications', APP);
 // Quit a running copy first, or it keeps the old binary and holds :4444.
@@ -33,6 +32,6 @@ for (let i = 0; i < 40 && Bun.spawnSync(['pgrep', '-f', '/Applications/.*\\.app/
 }
 await rm(dest, { recursive: true, force: true });
 for (const l of LEGACY) await rm(join('/Applications', l.app), { recursive: true, force: true });
-await cp(join(release, build, APP), dest, { recursive: true, verbatimSymlinks: true });
+await cp(bundle, dest, { recursive: true, verbatimSymlinks: true });
 console.log(`Installed ${dest}`);
 Bun.spawnSync(['open', dest]);

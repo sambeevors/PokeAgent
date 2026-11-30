@@ -8,7 +8,7 @@ import { isCostKnown } from '../types/agent';
  *
  * Token COUNTS are exact (straight from the JSONL). The dollar figure is an
  * ESTIMATE the server computes at public list prices (see
- * `server/src/pricing/model-pricing.ts`) and carries two caveats the UI must
+ * `server/src/pricing.rs`) and carries two caveats the UI must
  * keep visible: it excludes the session's subagents, which are separate agents
  * here, and it is list-price arithmetic rather than a subscription bill.
  * `costKnown` goes false when an unpriced model contributed, making the number

@@ -1,0 +1,36 @@
+[package]
+name = "pokeagent-server"
+description = "PokéAgent's server: watches Claude Code and Codex session logs and feeds the town over WebSocket"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "pokeagent_server"
+
+[[bin]]
+name = "pokeagent-server"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+dotenvy = "0.15"
+if-addrs = "0.13"
+indexmap = "2"
+libc = "0.2"
+log = "0.4"
+mime_guess = "2"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+# preserve_order: the hook installer rewrites the user's settings.json and must
+# not reshuffle its keys.
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "signal", "sync", "fs"] }
+tower-http = { version = "0.6", features = ["cors"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }

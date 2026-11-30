@@ -12,12 +12,12 @@ This repository is a fork of [FulAppiOS/Agent-Quest](https://github.com/FulAppiO
 
 ## Architecture
 
-Two-process monorepo:
+A Rust backend and a TypeScript frontend, in one repo. The Rust side is a Cargo workspace (`server`, `desktop`); the client and the scripts are Bun's.
 
-- **server/** — Bun + Hono backend. Two providers run in parallel: `ClaudeProvider` auto-discovers every `~/.claude*` directory with a `projects/` subdir (e.g. `~/.claude`, `~/.claude-work`, `~/.claude-personale`); `CodexProvider` watches `~/.codex/sessions/` for Codex rollout files. Both poll their session logs every 2-3s, parse events into `AgentState` objects, push updates over native Bun WebSocket. Each `AgentState` carries its `configDir` and a `source` field (`'claude' | 'codex'`) so the UI can distinguish installations and providers. Optional Hono endpoint receives Claude Code `postToolUse` hooks for lower-latency events — **Claude Code only**; Codex doesn't expose hooks. `SessionRegistry` (pidfile oracle) is also **Claude-only by design**; Codex liveness is inferred purely from rollout-file activity.
+- **server/** — Rust backend (`pokeagent-server`: axum + tokio), a library with a thin binary over it. Two providers run in parallel: `ClaudeProvider` auto-discovers every `~/.claude*` directory with a `projects/` subdir (e.g. `~/.claude`, `~/.claude-work`, `~/.claude-personale`); `CodexProvider` watches `~/.codex/sessions/` for Codex rollout files. Both poll their session logs every 2-3s (each on a thread of its own — a scan is all blocking file IO), parse events into `AgentState` objects, push updates over WebSocket. It listens on localhost only (127.0.0.1 and ::1) unless `POKEAGENT_LAN` is set, which opens it to every interface. Everything shared sits behind one mutex (`Core` in `lib.rs`): the state manager, the ledger and the WebSocket hub, so a client's snapshot and the broadcasts after it can't interleave. Each `AgentState` carries its `configDir` and a `source` field (`'claude' | 'codex'`) so the UI can distinguish installations and providers. An optional endpoint receives Claude Code `Stop` hooks for lower-latency events — **Claude Code only**; Codex doesn't expose hooks. `SessionRegistry` (pidfile oracle) is also **Claude-only by design**; Codex liveness is inferred purely from rollout-file activity.
 - **client/** — React 19 + Phaser 4 "Caladan" frontend. The world is Cerulean City, baked into the client (`client/src/game/town/`, `client/public/assets/pokemon/town/`); the server knows nothing about the map. Fullscreen Phaser canvas renders the town; React overlay panels (Party Bar, Activity Feed, Detail Panel, Minimap, Top Bar) sit on top via ref-based bridge pattern (useRef + useEffect + EventEmitter).
 
-- **desktop/** — Electron shell (macOS). `src/main.ts` spawns the server as a child process (Bun can't run inside Electron's Node: packaged it is a `bun build --compile` binary, from source it is `bun run`) and points it at the built client via `POKEAGENT_CLIENT_DIR`, so the window loads everything from :4444 (`server/src/static/client-routes.ts`). The server exits when its stdin closes (`POKEAGENT_EXIT_WITH_PARENT`), so a crashed shell doesn't strand :4444. Open-at-login is enabled once on first run of the installed app and is the user's after that.
+- **desktop/** — Tauri 2 shell in Rust (macOS). `src/main.rs` runs the server **in-process**, on a thread with its own tokio runtime (`Server::bind` on the main thread, so a taken port is a dialog rather than a blank window; `Server::serve` on the thread), and points it at the built client — a bundle resource when packaged, `client/dist` from source — so the window loads everything from :4444 (`server/src/static_files.rs`). There is no child process and no IPC: the page is plain remote content with no access to Tauri's commands. Quitting stops the server and waits for it, because it writes the ledger on the way out. Open-at-login (a LaunchAgent, via `tauri-plugin-autostart`) is enabled once on first run of the installed app and is the user's after that. The bundle and its executable stay ASCII (`PokeAgent.app`) so the path a login item points at never changes; `Info.plist` gives it the display name. `icons/` is generated from `build-resources/icon.png` (`bun run icons` in `desktop/` after re-running `brand.py`).
 
 Data flow: `~/.claude*/projects/**/*.jsonl` and `~/.codex/sessions/**/rollout-*.jsonl` → ClaudeProvider / CodexProvider → SessionParser (per-format) → AgentStateManager → WebSocket → Browser (React state + Phaser scene).
 
@@ -27,12 +27,12 @@ Features this fork adds on top of upstream. Each is isolated in its own module w
 
 | Feature | Server | Client |
 |---|---|---|
-| Cost tracking | `server/src/pricing/model-pricing.ts` — family-keyed USD rates; `AgentStateManager.addUsage` prices each deduped record against the model that produced it | `formatCost`/`isCostKnown` in `types/agent.ts`; shown in TopBar, DetailPanel, SessionReport |
+| Cost tracking | `server/src/pricing.rs` — family-keyed USD rates; `add_usage` in `state.rs` prices each deduped record against the model that produced it | `formatCost`/`isCostKnown` in `types/agent.ts`; shown in TopBar, DetailPanel, SessionReport |
 | Trainers | — | `naming/hero-names.ts` — `trainerFor(agentId, source)` / `heroNameFor`; roster generated into `naming/trainer-roster.ts` |
 | Trainer chatter | — | `game/data/hero-chatter.ts` (lines + timing) drawn by `game/entities/ThoughtBubble.ts`; scheduled per hero in `HeroSprite` |
 | Cerulean City | — | `game/town/` (generated `town-data.ts`, `town.ts`, `pathfinding.ts`); `Building`, `ArenaFighters`, `FarmWork` hang meaning on it |
 | FireRed art | — | `game/pokemon.ts` + generated `pokemon-sheet.ts`; baked assets under `client/public/assets/pokemon/`; bake pipeline in `scripts/bake-pokemon/` |
-| Station progress | `progress/station-time.ts` (time per station from event timestamps), `progress/ledger.ts` (kept in `~/.pokeagent/ledger.json`) | `progress/` (items, XP, levels, evolution, tally), `hooks/useProgress.ts`, `ItemPopup`, `BagPanel`, Partner section in `DetailPanel` |
+| Station progress | `progress/station_time.rs` (time per station from event timestamps), `progress/ledger.rs` (kept in `~/.pokeagent/ledger.json`) | `progress/` (items, XP, levels, evolution, tally), `hooks/useProgress.ts`, `ItemPopup`, `BagPanel`, Partner section in `DetailPanel` |
 
 Notes for anyone extending these:
 
@@ -75,7 +75,7 @@ If something about the town looks wrong, fix the bake (`town.py`) and re-run it 
 
 Game Dev Tycoon in FireRed's bag: every station hands out its own item for time spent there, and time at any station is XP for the trainer's partner.
 
-- **Time is the server's, from event timestamps alone.** `station-time.ts` credits the gap between two events to what the agent was doing after the first, capped at 5 min of work or 30 min of idle (a silence longer than that isn't the activity). It never reads the clock, and the lifecycle timers that force an agent idle don't touch it, so replaying a session's JSONL rebuilds identical totals. `AgentState` carries `activityMs` (closed segments) and `segment` (the open one).
+- **Time is the server's, from event timestamps alone.** `station_time.rs` credits the gap between two events to what the agent was doing after the first, capped at 5 min of work or 30 min of idle (a silence longer than that isn't the activity). It never reads the clock, and the lifecycle timers that force an agent idle don't touch it, so replaying a session's JSONL rebuilds identical totals. `AgentState` carries `activityMs` (closed segments) and `segment` (the open one).
 - **The ledger outlives the sessions.** `Ledger` folds every agent's time in every 5s — closed segments plus the open one so far, except for a finished session — and writes `${POKEAGENT_DATA_DIR ?? ~/.pokeagent}/ledger.json` every 10s and on exit. Entries merge by **max per activity, never by adding**: a restart's 3h replay lands on the figures already there. The server re-derives every status once the liveness registry primes, before the first record, or a dead session would be credited an open idle segment. The snapshot carries the ledger; `ledger:update` sends what grew.
 - **The client projects and never goes backwards.** Between pushes `progress/accrual.ts` adds the open segment with the same caps (keep them in sync), and `foldSessions` keeps a high-water mark per session, so a count on screen never ticks down.
 - **One item per minute, floored per session then summed**, so the fleet's total is the sum of its trainers'. 1 XP per second at any station, the Pokémon Center included. Items (`progress/stations.ts`, icons via `ITEM_ICONS` in the bake): Orange Mail (Trade House, reading), Bicycle (Bike Shop, editing), Twisted Spoon (Badge House, thinking), Nugget (Nugget Bridge, bash), Flower (flower bed, git — lifted off the bed's own block), Antidote (Poké Mart, debugging), TM (Gym, reviewing), Potion (Pokémon Center, idle).
@@ -101,10 +101,12 @@ Two consequences to keep in mind:
 
 ```bash
 bun start              # Start both server and client (concurrently)
-bun run dev:server     # Server only on localhost:4444
+bun run dev:server     # Server only on localhost:4444 (cargo run, from server/ so server/.env applies)
 bun run dev:client     # Client only on localhost:4445
+bun run test           # Server tests (cargo test), then client tests (bun test)
+cargo test             # Server tests only; cargo clippy --workspace --all-targets lints both crates
 bun run check:assets   # Verify every baked asset the game loads exists on disk
-bun run desktop        # Electron shell from source (builds the client first)
+bun run desktop        # Desktop app from source (builds the client first)
 bun run desktop:install # Package PokeAgent.app (shown as PokéAgent) and install it to /Applications
 ```
 
@@ -120,6 +122,8 @@ These are fixed. Do NOT use 3000, 3333, 5173, 5174, 8000 — reserved by other p
 ## Code Conventions
 
 - TypeScript strict everywhere, no `any`
+- Rust: `cargo fmt` and `cargo clippy --workspace --all-targets` clean; no `unwrap` on anything read from disk or the network — session logs are other programs' files and are read defensively, field by field
+- The server's tests are integration tests in `server/tests/`, one file per module, written against the crate's public API
 - Code and identifiers in English, UI labels in English
 - Commit messages: conventional style (`feat:`, `fix:`, `refactor:`)
 
@@ -129,9 +133,9 @@ These are fixed. Do NOT use 3000, 3333, 5173, 5174, 8000 — reserved by other p
 
 ## Key Type: AgentState
 
-The central data model flows from server to client. Defined in shared types. Maps tool calls to activities: Read/Grep/Glob → `reading`, Edit/Write → `editing`, Bash → `bash`, thinking → `thinking`, git → `git`, idle → `idle`, debug → `debugging`, review → `reviewing`.
+The central data model flows from server to client. Defined twice and kept in step by hand: `server/src/types.rs` serialises it (camelCase, optional fields omitted when unset) and `client/src/types/agent.ts` reads it. Maps tool calls to activities: Read/Grep/Glob → `reading`, Edit/Write → `editing`, Bash → `bash`, thinking → `thinking`, git → `git`, idle → `idle`, debug → `debugging`, review → `reviewing`.
 
-**A Bash call is classified by what it actually runs**, not by the tool name — agents do much of their reading and searching through the shell (`grep -rn`, `cat`, `sed -n`, `find`), and sending all of it to the bash slot left the reading one empty. `classifyBashCommand` in `server/src/parsers/bash-activity.ts` is the single owner of that decision and both parsers call it (Codex prefers its own `parsed_cmd` when present and falls back to the classifier). It is deliberately conservative: a command reads only when *every* pipeline segment is a read or a neutral chore (`cd`, `echo`) and nothing redirects into a file — so `grep x src | head` reads, while `grep x src > out.txt`, `cat urls | xargs curl`, and `find … -exec rm` stay generic shell work. Publishing outranks reading: a write-oriented `git` (`commit`, `push`, `merge`, `rebase`, `cherry-pick`) or `gh` (`gh pr create`, `gh pr merge`, `gh issue comment`, `gh release upload`) anywhere in the chain sends the trainer to the flower bed (the `farm` slot). Their read-only halves — `git status`/`log`/`diff`, `gh pr view`/`list`/`checks` — stay on Nugget Bridge by choice, so the flower bed keeps meaning "published something" and an agent watching CI isn't parked there for ten minutes. `cost` + `costKnown` carry the session's estimated USD spend. `configDir` can be `~/.claude*` or `~/.codex`; the `source` field (`'claude' | 'codex'`) discriminates which provider produced the session.
+**A Bash call is classified by what it actually runs**, not by the tool name — agents do much of their reading and searching through the shell (`grep -rn`, `cat`, `sed -n`, `find`), and sending all of it to the bash slot left the reading one empty. `classify_bash_command` in `server/src/parsers/bash_activity.rs` is the single owner of that decision and both parsers call it (Codex prefers its own `parsed_cmd` when present and falls back to the classifier). It is deliberately conservative: a command reads only when *every* pipeline segment is a read or a neutral chore (`cd`, `echo`) and nothing redirects into a file — so `grep x src | head` reads, while `grep x src > out.txt`, `cat urls | xargs curl`, and `find … -exec rm` stay generic shell work. Publishing outranks reading: a write-oriented `git` (`commit`, `push`, `merge`, `rebase`, `cherry-pick`) or `gh` (`gh pr create`, `gh pr merge`, `gh issue comment`, `gh release upload`) anywhere in the chain sends the trainer to the flower bed (the `farm` slot). Their read-only halves — `git status`/`log`/`diff`, `gh pr view`/`list`/`checks` — stay on Nugget Bridge by choice, so the flower bed keeps meaning "published something" and an agent watching CI isn't parked there for ten minutes. `cost` + `costKnown` carry the session's estimated USD spend. `configDir` can be `~/.claude*` or `~/.codex`; the `source` field (`'claude' | 'codex'`) discriminates which provider produced the session.
 
 ## Design Spec
 

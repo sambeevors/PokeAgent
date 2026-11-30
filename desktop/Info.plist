@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The bundle and its executable stay ASCII (PokeAgent.app), so the path a
+	     login item points at never changes; this is the name people see. -->
+	<key>CFBundleDisplayName</key>
+	<string>PokéAgent</string>
+	<key>CFBundleName</key>
+	<string>PokéAgent</string>
+</dict>
+</plist>
